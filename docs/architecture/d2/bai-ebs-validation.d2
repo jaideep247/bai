@@ -1,0 +1,39 @@
+# bai: EBS (bank statement) validation run, entry to alert.
+# Sources: ops-suite/src/ebs/zcd_ebs_validate.prog.abap, zcl_cd_ebs_engine.clas.abap (run, lines ~273-486),
+# zcl_cd_ebs_src_feb / _src_file, zcl_cd_ebs_parser_bai2 / _camt, zcl_cd_ebs_btc_resolver, zcl_cd_ebs_r_s* / _r_r*,
+# zcl_cd_ebs_sap_dao / _cfg_dao, ZCA_OPS store and alert router (ops-framework/src).
+...@_style
+direction: down
+
+ctm: "Control-M job\nor user" {class: actor}
+rep: "ZCD_EBS_VALIDATE\nreport, auth area EBS" {class: own}
+
+src: "Statement source" {
+  class: group
+  feb: "ZCL_CD_EBS_SRC_FEB\nimported statements\nFEBKO / FEBEP" {class: own}
+  file: "ZCL_CD_EBS_SRC_FILE\nlogical path ZCD_OPS_EBS_IN\nor PC upload" {class: own}
+  parse: "parsers\nBAI2, CAMT" {class: own}
+  file -> parse
+}
+
+eng: "ZCL_CD_EBS_ENGINE\nrun lock, start run" {class: own}
+btc: "ZCL_CD_EBS_BTC_RESOLVER\nBTC -> posting area ZBTM\n(FQC0 config)" {class: check}
+rules: "Rules\n10 statement rules S01-S13\n15 line rules R01-R22" {class: check}
+ev: "SAP evidence, read only\nFEBKO, FEBEP, DFKKCR, DFKKRP,\nDFKKNRP, DPAYH" {class: sap}
+cfg: "EBS config\nZCD_BTC_RULE, ZCD_EBS_ACCT,\nZCD_EBS_FLOW_PAT, ZCD_EBS_LOOKUP" {class: store}
+store: "ZCA_OPS_RUN\nZCA_OPS_FINDING\nexceptions carried forward" {class: store}
+alert: "ZCL_CA_OPS_ALERT_ROUTER\nrules ZCA_OPS_ALRULE\nlog ZCA_OPS_ALLOG" {class: own}
+out: "E-mail (SO23 list)\napplication log\nALV in dialog" {class: ext}
+
+ctm -> rep: "1 starts" {class: flow}
+rep -> src: "2 picks source" {class: flow}
+src -> eng: "3 statements" {class: flow}
+eng -> btc: "4 maps lines" {class: flow}
+eng -> rules: "5 evaluates" {class: flow}
+rules -> ev: reads {class: reads}
+eng -> cfg: reads {class: reads}
+eng -> store: "6 saves findings" {class: writes}
+eng -> alert: "7 dispatches" {class: flow}
+alert -> out: {class: flow}
+
+legend: "Read only: the suite never posts, clears or starts jobs.\nIt writes only its own run, finding and alert-log tables." {class: note}

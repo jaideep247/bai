@@ -1,0 +1,40 @@
+# bai: where the suite watches the payment and file lifecycle (SAP -> PRISM -> bank -> SAP).
+# Sources: REQUIREMENTS_FSCD_OPERATIONS_SUITE.md (operating boundary, file lifecycle), ops-suite/README.md,
+# zcl_cd_fmon_engine and adapters (_feb, _prism, _generic), zcl_cd_fmon_prism_http (SICF /sap/zcd_ops/prism_status,
+# inactive until CAB approval), zcd_ops_pay_snapshot, zcd_morning_report. FPY1 / FF_5 appear in docs as observed processes only.
+...@_style
+direction: right
+
+sap: "SAP S/4HANA FI-CA / FS-CD" {
+  class: group
+  pay: "Payment run FPY1\npayment orders DPAYH" {class: sap}
+  stmt: "Statement import FF_5\nFEBKO / FEBEP" {class: sap}
+  ret: "Returns and NOC\nDFKKRP, DFKKNRP" {class: sap}
+  gl: "Reconciliation keys,\nG/L transfer\nDFKKSUM, ACDOCA" {class: sap}
+}
+
+prism: "PRISM\nmiddleware" {class: ext}
+bank: "Bank\nACH, wire, check" {class: ext}
+ctm: "Control-M\nschedules all jobs" {class: actor}
+
+sap.pay -> prism: "payment file" {class: flow}
+prism -> bank: "file" {class: flow}
+bank -> prism: "ACK / NACK" {class: flow}
+bank -> sap.stmt: "BAI2 / CAMT statement" {class: flow}
+bank -> sap.ret: "returns, NOC" {class: flow}
+
+suite: "ZCD_OPS, read only" {
+  class: group
+  fmon: "FMON\nZCD_FMON_MONITOR\nevery 5 min: files, stages,\nSLA, ACK match, NOC aging" {class: own}
+  ebs: "EBS\nZCD_EBS_VALIDATE\nstatement and line rules" {class: check}
+  hck: "HCK\nZCD_MORNING_REPORT\njob cycle, volume,\nG/L transfer, recon" {class: check}
+  snap: "ZCD_OPS_PAY_SNAPSHOT\npayment outcome\nZCD_PAY_OUTCOME" {class: own}
+}
+
+suite.fmon -> sap.pay: watches {class: reads}
+prism -> suite.fmon: "status (SICF handler,\ninactive until CAB)" {class: planned}
+suite.ebs -> sap.stmt: validates {class: reads}
+suite.ebs -> sap.ret: reads {class: reads}
+suite.hck -> sap.gl: checks {class: reads}
+suite.hck -> ctm: "job runs TBTCO" {class: reads}
+suite.snap -> sap.pay: reads {class: reads}
