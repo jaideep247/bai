@@ -1,0 +1,33 @@
+# bai: RAP services and Fiori apps: draft config apps vs read-only dashboards.
+# Sources: *.bdef / *.srvd / *.ddls files in param-framework/src, ops-framework/src, ops-suite/src and ops-suite/cds;
+# ops-suite/docs/RAP_Config_Apps.md (bindings are created in ADT, no .srvb in the repo).
+...@_style
+direction: down
+
+cfg: "Configuration apps (managed, draft)" {
+  class: group
+  par: "Parameters\nZCA_PARAM_AREA/_DEF/_VAL\nZR_/ZC_CA_ParamArea\nZUI_CA_PARAM" {class: own}
+  opsc: "Ops config\nalert rules, channels, purge, checks\nZR_/ZC_CA_OpsCfgAll\nZUI_CA_OPS_CFG" {class: own}
+  ebsc: "EBS config\nZCD_BTC_RULE, ZCD_EBS_ACCT, ...\nZR_/ZC_CD_EbsCfgAll\nZUI_CD_EBS_CFG" {class: own}
+  more: "FMON, HCK, OPS config\nsingletons\nZUI_CD_FMON_CFG, _HCK_CFG,\n_OPS_CFG" {class: own}
+}
+
+work: "Work apps" {
+  class: group
+  exc: "Exceptions\nZCA_OPS_FINDING, _EXC_HIST\nZR_/ZC_CA_OpsException\nZUI_CA_OPS_EXC" {class: own}
+  man: "Manual file status,\nPRISM handled, HCK suppress\nZUI_CD_FMON_MAN, _FMON_PRQ,\n_HCK_SUP" {class: own}
+}
+
+dash: "Read-only dashboards" {
+  class: group
+  ebsd: "EBS dashboard\nFEBKO/FEBEP -> ZI_CD_EbsStmtBase\n-> ZR_ -> ZC_CD_EbsStmt\nZUI_CD_EBS_DASH" {class: check}
+  other: "FMON flow, HCK, transactions,\nops overview, payments\nZUI_CD_FMON_FLOW, _HCK_DASH,\n_TRX_DASH, _OPS_OVERVIEW, _PAYM" {class: check}
+}
+
+bind: "OData V4 UI bindings *_O4\ncreated in ADT, not in git" {class: planned}
+flp: "Fiori launchpad\nspace Production Support" {class: ext}
+
+cfg -> bind: {class: flow}
+work -> bind: {class: flow}
+dash -> bind: {class: flow}
+bind -> flp: {class: flow}

@@ -1,0 +1,39 @@
+# Shared look for SAP / ABAP repository diagrams (skill: d2-diagrams-as-code).
+# Import it first in every diagram: ...@_style   (files starting with "_" are not rendered)
+vars: {
+  d2-config: {
+    layout-engine: elk
+    theme: 0
+    pad: 24
+  }
+}
+
+classes: {
+  # The repository's own objects: packages, classes, reports, services
+  own: {style: {fill: "#E8F1FB"; stroke: "#1F5FA8"; border-radius: 6}}
+  # SAP standard: programs, transactions, tables, released CDS views, never changed by the repo
+  sap: {style: {fill: "#F2F2F2"; stroke: "#5B5B5B"; border-radius: 6}}
+  # Outside SAP: bank, middleware, files, BTP, external clients
+  ext: {style: {fill: "#FFF4E0"; stroke: "#B26B00"; border-radius: 6}}
+  # Planned or optional, not built / not installed by default
+  planned: {style: {fill: "#FFFFFF"; stroke: "#1F5FA8"; stroke-dash: 4; border-radius: 6}}
+  # Legacy, reference only
+  legacy: {style: {fill: "#FFFFFF"; stroke: "#9E9E9E"; stroke-dash: 4; font-color: "#7A7A7A"; border-radius: 6}}
+  # Checks, rules, validations
+  check: {style: {fill: "#F1ECFA"; stroke: "#5B3E96"; border-radius: 6}}
+  # Persistent data: Z tables, stores, logs
+  store: {shape: cylinder; style: {fill: "#E9F6EE"; stroke: "#2E7D4F"}}
+  # Who starts it: user, batch scheduler, agent
+  actor: {shape: person; style: {fill: "#FFFFFF"; stroke: "#5B5B5B"}}
+  decision: {shape: diamond; style: {fill: "#FFFFFF"; stroke: "#5B5B5B"}}
+  bad: {style: {fill: "#FDECEC"; stroke: "#B3261E"; border-radius: 6}}
+  good: {style: {fill: "#E9F6EE"; stroke: "#2E7D4F"; border-radius: 6}}
+  group: {style: {fill: "#FAFAFA"; stroke: "#BDBDBD"}}
+  note: {shape: text; style: {font-color: "#5B5B5B"; font-size: 13}}
+  # Edges
+  flow: {style: {stroke: "#1F5FA8"; stroke-width: 2}}
+  uses: {style: {stroke: "#5B5B5B"}}
+  reads: {style: {stroke: "#2E7D4F"; stroke-dash: 3}}
+  writes: {style: {stroke: "#2E7D4F"; stroke-width: 2}}
+  never: {style: {stroke: "#B3261E"; stroke-dash: 5}}
+}

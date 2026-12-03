@@ -1,0 +1,34 @@
+# bai: abapGit packages, install order and what each requires.
+# Sources: README.md "Import into SAP with abapGit" (order ZCA_PARAM -> ZCA_OPS -> suite), /.abapgit.xml
+# (starting folder /ops-suite/src/, PREFIX), package.devc.xml trees, grep of zcl_ca_ops / zif_ca_param references,
+# legacy/README.md (reference only), tools/ (offline, never imported).
+...@_style
+direction: down
+
+suite: "ZCD_OPS · FS-CD operations suite\nops-suite/src" {
+  class: group
+  core: "ZCD_OPS_CORE\nstore, alerting, factory,\npayment trace, snapshot" {class: own}
+  ebs: "ZCD_OPS_EBS\nbank statement validation\nBAI2, CAMT.053/054" {class: own}
+  fmon: "ZCD_OPS_FMON\nfile and interface\nlifecycle monitoring" {class: own}
+  hck: "ZCD_OPS_HCK\nhealth checks,\nmorning report" {class: own}
+  paym: "paym\ngenerated payment model" {class: own}
+  ebs -> core: {class: uses}
+  fmon -> core: {class: uses}
+  hck -> core: {class: uses}
+  fmon -> ebs: "statement evidence" {class: uses}
+}
+
+ops: "ZCA_OPS · operations framework\nops-framework/src\nrun and finding store, alert router, run lock,\nauth, retention, check runner; cash, ui (RAP)" {class: own}
+param: "ZCA_PARAM · parameter framework\nparam-framework/src\nareas, definitions, values; ZIF_CA_PARAM" {class: own}
+sap: "SAP S/4HANA 2023 FI-CA / FS-CD\nread only: FEBKO, FEBEP, DFKK*, DPAYH, TBTCO, ACDOCA" {class: sap}
+
+suite -> ops: "ZCL_CA_OPS_FACTORY" {class: uses}
+suite -> param: "hck config reads" {class: uses}
+ops -> param: "ZIF_CA_OPS_PARAMS" {class: uses}
+suite -> sap: reads {class: reads}
+ops -> sap: reads {class: reads}
+
+legacy: "legacy/\nZCL_BAI_* validators, ZBAI_* tables,\nmorning report v1: reference only" {class: legacy}
+tools: "tools/\ngenerators, ADT qualify harness,\ngit-sync: offline, not imported" {class: ext}
+
+legend: "Install order: ZCA_PARAM, then ZCA_OPS, then ZCD_OPS.\nArrow points to what a package requires; no reverse references.\nGrey dashed: legacy, never transported." {class: note}
