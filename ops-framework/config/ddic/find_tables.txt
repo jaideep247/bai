@@ -1,0 +1,19 @@
+# Search spec of `tools/abaptools/ddic_export.py find` (2026-12-08): tables whose names are not known yet.
+# NAME <pattern> = LIKE on DD02L-TABNAME (% wildcard); TEXT <words> = the English short text contains them.
+# The found tables (found.csv) are reviewed and the right ones added to standard_tables.txt, then exported.
+
+# Mass activity framework (FPY1 / RFKK_MA_SCHEDULER, function group FKKAKTIV2): run header, intervals, jobs - V300
+TEXT MASS ACTIVIT              # D-P1: run, interval and job records with their status
+NAME DFKKMA%                   # D-P1
+NAME FKKMA%                    # D-P1 (FKKMAKO / FKKMAZE are the dunning history, V298)
+NAME %AKTIV%                   # D-P1: tables of the FKKAKTIV framework
+# SAPconnect / BCS send status (what SOST shows) - V271, V272
+NAME BCST%                     # D-O2: BCS send request and recipients
+NAME SOES                      # D-O2: send process per recipient
+NAME SOOS                      # D-O2: send process
+NAME SXMS%                     # D-O2 (not expected; excluded if it is the XI message store)
+TEXT SEND STATUS               # D-O2
+TEXT SEND PROCESS              # D-O2
+# Posting periods (OB52) - V275
+NAME T001B%                    # D-O3: permitted posting periods per variant
+TEXT POSTING PERIOD            # D-O3

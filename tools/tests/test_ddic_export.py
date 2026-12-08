@@ -3,6 +3,7 @@
 Modification log:
 2026-11-15 | Initial version (table definitions from a landscape; repository field references checked against them).
 2026-11-15 | Code scanner (ABAP SQL, typed structures, CDS), open-fields list, several export folders.
+2026-12-08 | find: tables by name pattern or short text (search spec validated, text and search per table).
 """
 import csv
 import json
@@ -365,6 +366,45 @@ class Export(unittest.TestCase):
             self.assertFalse(manifest['tables']['NONE']['found'])
             self.assertTrue(Path(d, 'ZTAB.acds').exists())
             self.assertEqual(json.loads(Path(d, 'manifest.json').read_text())['tables']['ZTAB']['fields'], 2)
+
+
+class Find(unittest.TestCase):
+    def test_spec_is_validated(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, 's.txt').write_text("NAME dfkkma%  # runs\nTEXT mass activit\n\n# c\n", encoding='utf-8')
+            spec = ddic_export.load_find_spec(Path(d, 's.txt'))
+            self.assertEqual(spec['NAME'], [('DFKKMA%', 'runs')])
+            self.assertEqual(spec['TEXT'], [('MASS ACTIVIT', '')])
+            Path(d, 'b.txt').write_text("NAME X' OR '1'='1\n", encoding='utf-8')
+            with self.assertRaises(ValueError):
+                ddic_export.load_find_spec(Path(d, 'b.txt'))
+
+    def test_product_spec_is_valid(self):
+        spec = ddic_export.load_find_spec(os.path.join(ROOT, 'ops-framework', 'config', 'ddic', 'find_tables.txt'))
+        self.assertTrue(spec['NAME'] and spec['TEXT'])
+
+    def test_found_tables_get_their_text_and_search(self):
+        def preview(cols):
+            parts = ''.join(f'<p:columns><p:metadata p:name="{n}"/><p:dataSet>'
+                            + ''.join(f'<p:data>{v}</p:data>' for v in vals) + '</p:dataSet></p:columns>'
+                            for n, vals in cols)
+            return f'<p:tableData xmlns:p="x">{parts}</p:tableData>'
+
+        class Fake:
+            def sql(self, statement, rows=2000):
+                if 'FROM DD02L' in statement:
+                    return 200, preview([('TABNAME', ['DFKKMAHD']), ('TABCLASS', ['TRANSP'])])
+                if 'IN (' in statement:
+                    return 200, preview([('TABNAME', ['DFKKMAHD']), ('DDTEXT', ['Run header'])])
+                return 200, preview([('TABNAME', ['DFKKMAJOB']), ('DDTEXT', ['Mass activity: jobs'])])
+
+        spec = {'NAME': [('DFKKMA%', 'runs')], 'TEXT': [('MASS ACTIVIT', 'jobs')]}
+        with tempfile.TemporaryDirectory() as d:
+            rows = ddic_export.find_tables(Fake(), spec, Path(d), log=lambda *_: None)
+            self.assertEqual([r['TABNAME'] for r in rows], ['DFKKMAHD', 'DFKKMAJOB'])
+            self.assertEqual(rows[0]['DDTEXT'], 'Run header')
+            self.assertEqual(rows[1]['FOUND_BY'], 'TEXT MASS ACTIVIT')
+            self.assertTrue(Path(d, 'found.csv').exists())
 
 
 class HiddenFolders(unittest.TestCase):

@@ -53,6 +53,14 @@ FKK_INSTPLN_HEAD
 DFKKCOH
 DFKKCOHI
 DFKKCOD
+# Company code and posting periods (OB52; posting period variant T001-OPVAR) - D-O3, V275
+T001
+T001B
+# SAPconnect / BCS send status of an alert e-mail (SOST) - D-O2, V271
+BCST_SR
+BCST_RE
+SOOS
+SOES
 # Basis: jobs, application log, update requests, transports, number ranges, clients
 TBTCO
 TBTCP

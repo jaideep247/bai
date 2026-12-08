@@ -30,6 +30,11 @@ non-zero when a referenced field is MISSING from a complete export, unless an --
 NOTE) names it with its VERIFY item.
 
     python ddic_export.py compare --exports ops-suite/ddic/a4h --open ops-suite/ddic/open_fields.csv --repo .
+
+`find` lists the system's tables by name pattern or short text when the name is not known yet (DD02L / DD02T only),
+for example the run tables of the mass activity framework; the list is then exported like any other:
+
+    python ddic_export.py find --spec ops-framework/config/ddic/find_tables.txt --out ops-suite/ddic/<label>-find
 """
 from __future__ import annotations
 
@@ -216,6 +221,79 @@ def export(client: AdtClient, tables: list[str], out: Path, log=print) -> dict:
             f"indexes {entry.get('indexes')}")
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     return manifest
+
+
+# ---------------------------------------------------------------- finding tables
+
+PATTERN_RE = re.compile(r"^[A-Z0-9_/%]{2,30}$")
+TEXT_RE = re.compile(r"^[A-Z0-9 \-]{3,40}$")
+FIND_NAME_SQL = ("SELECT TABNAME, TABCLASS FROM DD02L WHERE AS4LOCAL = 'A' "
+                 "AND TABCLASS IN ('TRANSP','POOL','CLUSTER') AND ( {cond} )")
+FIND_TEXT_SQL = ("SELECT TABNAME, DDTEXT FROM DD02T WHERE DDLANGUAGE = 'E' AND AS4LOCAL = 'A' "
+                 "AND ( {cond} )")
+
+
+def load_find_spec(path: str | Path) -> dict[str, list[tuple[str, str]]]:
+    """Search spec of `find`: lines 'NAME <pattern>' (LIKE on DD02L-TABNAME, % as wildcard) or 'TEXT <words>' (the
+    upper-cased English short text DD02T-DDTEXT contains them), each with an optional '# purpose'. Values are validated
+    (they are put into SQL text)."""
+    spec: dict[str, list[tuple[str, str]]] = {"NAME": [], "TEXT": []}
+    for raw in Path(path).read_text(encoding="utf-8").splitlines():
+        body, _, note = raw.partition("#")
+        body = body.strip()
+        if not body:
+            continue
+        kind, _, value = body.partition(" ")
+        kind, value = kind.upper(), value.strip().upper()
+        if kind == "NAME" and PATTERN_RE.match(value):
+            spec["NAME"].append((value, note.strip()))
+        elif kind == "TEXT" and TEXT_RE.match(value):
+            spec["TEXT"].append((value, note.strip()))
+        else:
+            raise ValueError(f"{path}: not a NAME pattern or TEXT search: {raw!r}")
+    return spec
+
+
+def find_tables(client, spec: dict[str, list[tuple[str, str]]], out: Path, log=print) -> list[dict]:
+    """Tables of the system whose name matches a NAME pattern or whose short text contains a TEXT search, with their
+    short text and the search that found them; written to <out>/found.csv. Only DD02L / DD02T are read."""
+    found: dict[str, dict] = {}
+
+    def rows_of(sql: str) -> list[dict[str, str]]:
+        status, body = client.sql(sql)
+        if status != 200:
+            log(f"search refused (http {status}): {sql[:80]}")
+            return []
+        try:
+            return parse_preview(body)
+        except ET.ParseError:
+            return []
+
+    for pattern, note in spec["NAME"]:
+        for r in rows_of(FIND_NAME_SQL.format(cond=f"TABNAME LIKE '{pattern}'")):
+            found.setdefault(r.get("TABNAME", ""), {"TABNAME": r.get("TABNAME", ""), "DDTEXT": "",
+                                                     "FOUND_BY": f"NAME {pattern}", "PURPOSE": note})
+    for words, note in spec["TEXT"]:
+        for r in rows_of(FIND_TEXT_SQL.format(cond=f"upper( DDTEXT ) LIKE '%{words}%'")):
+            name = r.get("TABNAME", "")
+            entry = found.setdefault(name, {"TABNAME": name, "DDTEXT": "", "FOUND_BY": f"TEXT {words}",
+                                            "PURPOSE": note})
+            entry["DDTEXT"] = r.get("DDTEXT", "")
+    names = sorted(n for n in found if n and not found[n]["DDTEXT"])
+    for i in range(0, len(names), 50):
+        cond = "TABNAME IN (" + ",".join(f"'{n}'" for n in names[i:i + 50]) + ")"
+        for r in rows_of(FIND_TEXT_SQL.format(cond=cond)):
+            if r.get("TABNAME") in found:
+                found[r["TABNAME"]]["DDTEXT"] = r.get("DDTEXT", "")
+    result = [found[n] for n in sorted(found) if n]
+    out.mkdir(parents=True, exist_ok=True)
+    with (out / "found.csv").open("w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=["TABNAME", "DDTEXT", "FOUND_BY", "PURPOSE"])
+        w.writeheader()
+        w.writerows(result)
+    for r in result:
+        log(f"{r['TABNAME']:<24} {r['DDTEXT'][:50]:<50} {r['FOUND_BY']}")
+    return result
 
 
 # ---------------------------------------------------------------- reading exports
@@ -1031,6 +1109,13 @@ def main(argv: list[str] | None = None) -> int:
     ex.add_argument("--tables", action="append", required=True, help="table list file (repeatable)")
     ex.add_argument("--out", required=True)
     ex.add_argument("--ca-file", help="CA bundle of the system's certificate")
+    fd = sub.add_parser("find", help="list the system's tables matching name patterns or short-text searches")
+    fd.add_argument("--url", help="https://<host>:<port> (else SAP_URL / ZCA_TT_A4H_URL)")
+    fd.add_argument("--client", help="client (else SAP_CLIENT / ZCA_TT_A4H_CLIENT)")
+    fd.add_argument("--user", help="user (else SAP_USER / ZCA_TT_A4H_USER)")
+    fd.add_argument("--spec", required=True, help="search spec file (NAME <pattern> / TEXT <words> lines)")
+    fd.add_argument("--out", required=True)
+    fd.add_argument("--ca-file", help="CA bundle of the system's certificate")
     cp = sub.add_parser("compare", help="check the repository's field references against exports")
     cp.add_argument("--exports", required=True, action="append", help="export folder (repeatable)")
     cp.add_argument("--repo", default=".")
@@ -1039,10 +1124,11 @@ def main(argv: list[str] | None = None) -> int:
                     help="CSV of fields that stay read until a VERIFY item is decided (TABLE, FIELD, VERIFY, NOTE)")
     args = ap.parse_args(argv)
 
-    if args.cmd == "export":
+    if args.cmd in ("export", "find"):
         tables: list[str] = []
-        for f in args.tables:
+        for f in getattr(args, "tables", None) or []:
             tables += [t for t in load_table_list(f) if t not in tables]
+        spec = load_find_spec(args.spec) if args.cmd == "find" else None
         url = args.url or env("SAP_URL", "ZCA_TT_A4H_URL")
         sap_client = args.client or env("SAP_CLIENT", "ZCA_TT_A4H_CLIENT")
         user = args.user or env("SAP_USER", "ZCA_TT_A4H_USER")
@@ -1051,6 +1137,10 @@ def main(argv: list[str] | None = None) -> int:
         password = env("SAP_PASSWORD", "ZCA_TT_A4H_PASSWORD") or getpass.getpass(f"Password of {user}: ")
         client = AdtClient(url, sap_client, user, password, args.ca_file,
                            pin=env("SAP_TLS_PIN", "ZCA_TT_A4H_TLS_PIN"))
+        if spec is not None:
+            result = find_tables(client, spec, Path(args.out))
+            print(f"{len(result)} tables found; list in {Path(args.out) / 'found.csv'}")
+            return 0
         manifest = export(client, tables, Path(args.out))
         missing = [t for t, e in manifest["tables"].items() if not e.get("found")]
         print(f"{len(tables) - len(missing)} of {len(tables)} tables read; not found: {', '.join(missing) or '-'}")
